@@ -8,7 +8,8 @@ import com.intellij.execution.process.ProcessOutput
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.writeIntentReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.progress.runBlockingMaybeCancellable
+import com.intellij.openapi.progress.util.ProgressIndicatorUtils
+import kotlinx.coroutines.future.asCompletableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -160,7 +161,14 @@ class SppCompilerDiagnostics(private val project: Project, private val cs: Corou
   @RequiresBackgroundThread
   fun analyse(root: Path, executable: String, indexFile: Path? = null): SppAnalysis {
     ThreadingAssertions.assertBackgroundThread()
-    return runBlockingMaybeCancellable { await(request(root, executable, indexFile)) }
+    val run = request(root, executable, indexFile)
+    return try {
+      // Waits while checking the caller's progress for cancellation
+      // (a ProcessCanceledException, passed on as is).
+      ProgressIndicatorUtils.awaitWithCheckCanceled(run.asCompletableFuture())
+    } catch (e: java.util.concurrent.CancellationException) {
+      if (run.isCancelled) cached else throw e
+    }
   }
 
   // Wait for [run]. A run cancelled because the project is
