@@ -10,10 +10,10 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import java.nio.file.Path
 import javax.swing.DefaultComboBoxModel
@@ -39,7 +39,7 @@ class SppRunConfigurationEditor(private val project: Project) : SettingsEditor<S
   private val argumentsField = JBTextField()
 
   init {
-    executableComboBox.renderer = SimpleListCellRenderer.create("") { value ->
+    executableComboBox.renderer = textListCellRenderer<String?> { value ->
       if (value.isNullOrEmpty()) "Default" + (SppSettings.getInstance().find(null)?.name?.let { " ($it)" } ?: "")
       else value
     }
