@@ -4,7 +4,6 @@ import com.intellij.lang.SppFileType
 import com.intellij.openapi.fileEditor.impl.NonProjectFileWritingAccessExtension
 import com.intellij.openapi.vfs.VirtualFile
 import java.nio.file.Path
-import kotlin.io.path.isRegularFile
 
 // Locks the S++ files a project only reads, so they are not edited
 // by accident: the dependencies under "vcs", and anything else that
@@ -17,7 +16,16 @@ class SppReadOnlyFiles : NonProjectFileWritingAccessExtension {
   override fun isNotWritable(file: VirtualFile): Boolean {
     if (file.isDirectory || file.fileType != SppFileType.INSTANCE) return false
     val path = runCatching { file.toNioPath() }.getOrNull() ?: return false
-    return isLocked(path) { it.resolve(MANIFEST).isRegularFile() }
+
+    // Asked on the UI thread on every edit, so the manifests are
+    // looked up in the VFS, which is held in memory, rather than
+    // on disk (which, for a project in WSL, is a slow round trip
+    // per folder).
+    val projects = generateSequence(file.parent) { it.parent }
+      .filter { dir -> dir.findChild(MANIFEST)?.isDirectory == false }
+      .mapNotNull { runCatching { it.toNioPath() }.getOrNull() }
+      .toSet()
+    return isLocked(path) { it in projects }
   }
 
   companion object {

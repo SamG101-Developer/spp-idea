@@ -1,5 +1,7 @@
 package com.github.samg101developer.sppidea.module
 
+import com.intellij.util.concurrency.ThreadingAssertions
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.github.samg101developer.sppidea.run.SppConfigurationKind
 import com.github.samg101developer.sppidea.run.SppConfigurationType
 import com.github.samg101developer.sppidea.run.SppRunProfile
@@ -64,7 +66,9 @@ object SppProjectScaffolder {
   // Perform some validation and then run "spp init" for the
   // content root. If the S++ executable is not configured,
   // or if "spp init" fails, show a notification to the user.
+  @RequiresBackgroundThread
   private fun runSppInit(project: Project, workingDir: String) {
+    ThreadingAssertions.assertBackgroundThread()
     val sppPath = resolveSppExecutable()
 
     // Initial validation: if the S++ executable is not configured,
