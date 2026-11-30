@@ -120,6 +120,7 @@ LEXEME_DOUBLE_QUOTE_STR=b?\"[^\"\r\n]*\"
   "false"                         { return KEYWORD_FALSE; }
   "res"                           { return KEYWORD_RES; }
   "caps"                          { return KEYWORD_CAPS; }
+  "dyn"                           { return KEYWORD_DYN; }
 
   {LINE_COMMENT}                  { return LINE_COMMENT; }
   {LEXEME_IDENTIFIER}             { return LEXEME_IDENTIFIER; }
