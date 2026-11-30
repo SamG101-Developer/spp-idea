@@ -16,15 +16,16 @@ import com.intellij.xdebugger.XDebugSession
 import com.intellij.xdebugger.XDebugSessionListener
 import com.intellij.xdebugger.frame.XExecutionStack
 import com.intellij.xdebugger.frame.XStackFrame
-import com.jetbrains.cidr.cpp.execution.debugger.backend.CLionGDBDriverConfiguration
-import com.jetbrains.cidr.cpp.execution.debugger.backend.CLionLLDBDriverConfiguration
-import com.jetbrains.cidr.cpp.toolchains.CPPDebugger
+import com.jetbrains.cidr.cpp.toolchains.CPPEnvironment
 import com.jetbrains.cidr.cpp.toolchains.CPPToolchains
+import com.jetbrains.cidr.cpp.toolchains.createDriverConfiguration
 import com.jetbrains.cidr.execution.CidrLauncher
 import com.jetbrains.cidr.execution.RunParameters
 import com.jetbrains.cidr.execution.TrivialRunParameters
 import com.jetbrains.cidr.execution.debugger.CidrLocalDebugProcess
 import com.jetbrains.cidr.execution.debugger.backend.DebuggerDriver
+import com.jetbrains.cidr.execution.debugger.backend.gdb.GDBDriverConfiguration
+import com.jetbrains.cidr.execution.debugger.backend.lldb.LLDBDriverConfiguration
 import com.jetbrains.cidr.execution.runOnEDT
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,12 +62,15 @@ class SppDebugLauncher(
   override fun createDebugProcess(state: CommandLineState, session: XDebugSession): XDebugProcess {
     val toolchain = CPPToolchains.getInstance().defaultToolchain
       ?: throw ExecutionException("Set up a toolchain (Settings | Build, Execution, Deployment | Toolchains) to debug S++ programs.")
-    val lldb = when (toolchain.debuggerKind) {
-      CPPDebugger.Kind.BUNDLED_LLDB, CPPDebugger.Kind.CUSTOM_LLDB -> true
-      CPPDebugger.Kind.BUNDLED_GDB, CPPDebugger.Kind.CUSTOM_GDB -> false
+    // CLion builds the driver for whatever debugger the toolchain
+    // names (bundled or custom); which kind it built says which
+    // commands the session is set up with.
+    val driver = createDriverConfiguration(project, CPPEnvironment(toolchain))
+    val lldb = when (driver) {
+      is LLDBDriverConfiguration -> true
+      is GDBDriverConfiguration -> false
       else -> throw ExecutionException("S++ programs are debugged with GDB or LLDB; choose one in the default toolchain.")
     }
-    val driver = if (lldb) CLionLLDBDriverConfiguration(project, toolchain) else CLionGDBDriverConfiguration(project, toolchain)
     val parameters = TrivialRunParameters(driver, programCommandLine())
 
     // CLion calls this off the UI thread, but a debug process must be made on

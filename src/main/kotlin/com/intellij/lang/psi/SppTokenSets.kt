@@ -59,6 +59,7 @@ interface SppTokenSets {
       SppTypes.KEYWORD_FALSE,
       SppTypes.KEYWORD_RES,
       SppTypes.KEYWORD_CAPS,
+      SppTypes.KEYWORD_DYN,
     )
 
     val OPERATORS: TokenSet = TokenSet.create(

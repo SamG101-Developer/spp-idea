@@ -1,16 +1,20 @@
 package com.github.samg101developer.sppidea.run
 
+import com.intellij.util.concurrency.ThreadingAssertions
 import com.github.samg101developer.sppidea.settings.SppSettings
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import java.nio.file.Path
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
@@ -27,11 +31,15 @@ class SppRunConfigurationEditor(private val project: Project) : SettingsEditor<S
   private val executableComboBox = ComboBox(executableModel)
   private val modulesPathField = TextFieldWithBrowseButton()
   private val moduleModel = DefaultComboBoxModel<String>()
+
+  // Which refresh of the modules is the newest; only touched on
+  // the UI thread.
+  private var modulesGeneration = 0
   private val moduleComboBox = ComboBox(moduleModel)
   private val argumentsField = JBTextField()
 
   init {
-    executableComboBox.renderer = SimpleListCellRenderer.create("") { value ->
+    executableComboBox.renderer = textListCellRenderer<String?> { value ->
       if (value.isNullOrEmpty()) "Default" + (SppSettings.getInstance().find(null)?.name?.let { " ($it)" } ?: "")
       else value
     }
@@ -62,11 +70,33 @@ class SppRunConfigurationEditor(private val project: Project) : SettingsEditor<S
   // one if it is still there. With nothing selected, a lone
   // module is picked, so a single-project directory is ready
   // to go.
+  //
+  // Listing the directory touches the disk, and this runs on the
+  // UI thread on every keystroke in the directory field, so the
+  // listing is done on a pooled thread and only the newest one
+  // asked for is shown. Until it arrives, the module being kept
+  // stays selected, so applying the form meanwhile does not
+  // lose it.
+  @RequiresEdt
   private fun refreshModules(keep: String? = moduleComboBox.selectedItem as? String) {
-    val modules = SppRunSupport.findModules(modulesDirectory())
-    moduleModel.removeAllElements()
-    moduleModel.addAll(modules)
-    moduleComboBox.selectedItem = keep?.takeIf { it in modules } ?: modules.singleOrNull()
+    ThreadingAssertions.assertEventDispatchThread()
+    val directory = modulesDirectory()
+    val generation = ++modulesGeneration
+    if (keep != null && moduleComboBox.selectedItem != keep) {
+      moduleModel.removeAllElements()
+      moduleModel.addElement(keep)
+      moduleComboBox.selectedItem = keep
+    }
+    val modality = ModalityState.stateForComponent(moduleComboBox)
+    ApplicationManager.getApplication().executeOnPooledThread {
+      val modules = SppRunSupport.findModules(directory)
+      ApplicationManager.getApplication().invokeLater({
+        if (generation != modulesGeneration) return@invokeLater
+        moduleModel.removeAllElements()
+        moduleModel.addAll(modules)
+        moduleComboBox.selectedItem = keep?.takeIf { it in modules } ?: modules.singleOrNull()
+      }, modality)
+    }
   }
 
   // A configuration that has not chosen a module yet falls

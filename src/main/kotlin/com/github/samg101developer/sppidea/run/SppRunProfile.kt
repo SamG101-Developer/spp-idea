@@ -1,5 +1,7 @@
 package com.github.samg101developer.sppidea.run
 
+import com.intellij.util.concurrency.ThreadingAssertions
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.github.samg101developer.sppidea.settings.resolveSppExecutable
 import com.github.samg101developer.sppidea.settings.sppExecutableMissingMessage
 import com.intellij.execution.RunManager
@@ -61,7 +63,9 @@ object SppRunSupport {
   // selected S++ run configuration, or the default one when the
   // selected configuration is not an S++ one. Used by code
   // analysis, so switching configuration switches toolchain.
+  @RequiresBackgroundThread
   fun executableFor(project: Project): String? {
+    ThreadingAssertions.assertBackgroundThread()
     val selected = RunManager.getInstanceIfCreated(project)?.selectedConfiguration?.configuration as? SppRunProfile
     return resolveSppExecutable(selected?.executableName)
   }
@@ -159,19 +163,21 @@ object SppRunSupport {
   // used to start the process. The state is a command line state
   // that invokes the "spp" command with the appropriate arguments.
   fun createState(profile: SppRunProfile, environment: ExecutionEnvironment): CommandLineState {
-    val sppPath = resolveSppExecutable(profile.executableName)
-      ?: throw ExecutionException(sppExecutableMissingMessage(profile.executableName))
-    val workingDir = resolveWorkingDirectory(profile)
-      ?: throw ExecutionException("No module selected for this run configuration.")
-
     val mode = SppModeTarget.modeFor(profile, environment.executionTarget)
 
     return object : CommandLineState(environment) {
+      // The platform calls this on the UI thread. Anything typed is
+      // saved there first; finding the executable and the module
+      // touches the disk, so that and the start happen off it.
       override fun startProcess(): ProcessHandler {
         saveAllDocumentsBeforeSpp()
-        val handler = startSppProcess(
-          sppCommandLine(sppPath, profile.kind.runCommand, workingDir, profile.programArguments, mode)
-        )
+        val handler = offUiThread(environment.project, "Starting S++\u2026") {
+          val sppPath = resolveSppExecutable(profile.executableName)
+            ?: throw ExecutionException(sppExecutableMissingMessage(profile.executableName))
+          val workingDir = resolveWorkingDirectory(profile)
+            ?: throw ExecutionException("No module selected for this run configuration.")
+          startSppProcess(sppCommandLine(sppPath, profile.kind.runCommand, workingDir, profile.programArguments, mode))
+        }
         ProcessTerminatedListener.attach(handler)
         return handler
       }

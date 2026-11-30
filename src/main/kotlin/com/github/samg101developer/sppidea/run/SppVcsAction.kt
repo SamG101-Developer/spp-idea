@@ -1,5 +1,7 @@
 package com.github.samg101developer.sppidea.run
 
+import com.intellij.util.concurrency.ThreadingAssertions
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.github.samg101developer.sppidea.settings.sppExecutableMissingMessage
 import com.intellij.build.BuildDescriptor
 import com.intellij.build.BuildViewManager
@@ -70,19 +72,21 @@ object SppVcsLauncher {
   }
 
   fun update(project: Project) {
-    val workingDir = projectDirectory(project) ?: return notifyFailure(
-      project, "Open an S++ project, or select an S++ run configuration, to update its dependencies.",
-    )
-    val sppPath = SppRunSupport.executableFor(project) ?: return notifyFailure(
-      project, sppExecutableMissingMessage(
-        (RunManager.getInstance(project).selectedConfiguration?.configuration as? SppRunProfile)?.executableName
-      ),
-    )
-    if (!running.add(workingDir)) return
     saveAllDocumentsBeforeSpp()
 
-    // Starting a process is not allowed on the UI thread.
+    // Called from the action on the UI thread; finding the project
+    // and the executable touches the disk, and starting a process
+    // is not allowed there, so all of it happens on a pooled thread.
     ApplicationManager.getApplication().executeOnPooledThread {
+      val workingDir = projectDirectory(project) ?: return@executeOnPooledThread notifyFailure(
+        project, "Open an S++ project, or select an S++ run configuration, to update its dependencies.",
+      )
+      val sppPath = SppRunSupport.executableFor(project) ?: return@executeOnPooledThread notifyFailure(
+        project, sppExecutableMissingMessage(
+          (RunManager.getInstance(project).selectedConfiguration?.configuration as? SppRunProfile)?.executableName
+        ),
+      )
+      if (!running.add(workingDir)) return@executeOnPooledThread
       try {
         start(project, sppPath, workingDir)
       } catch (e: Throwable) {
@@ -92,7 +96,9 @@ object SppVcsLauncher {
     }
   }
 
+  @RequiresBackgroundThread
   private fun start(project: Project, sppPath: String, workingDir: String) {
+    ThreadingAssertions.assertBackgroundThread()
     val commandLine = sppCommandLine(sppPath, SppCommand.VCS, workingDir, null, null)
     val handler = try {
       startSppProcess(commandLine)

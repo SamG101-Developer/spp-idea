@@ -1,5 +1,7 @@
 package com.github.samg101developer.sppidea.run
 
+import com.intellij.util.concurrency.ThreadingAssertions
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.github.samg101developer.sppidea.settings.resolveSppExecutable
 import com.github.samg101developer.sppidea.settings.sppExecutableMissingMessage
 import com.intellij.build.BuildDescriptor
@@ -45,33 +47,37 @@ object SppBuildLauncher {
     if (!configuration.kind.buildable) return then(false)
     saveAllDocumentsBeforeSpp()
 
-    // Ensure the s++ executable has been provided in the settings.
-    val sppPath = resolveSppExecutable(configuration.executableName) ?: return notifyFailure(
-      project,
-      sppExecutableMissingMessage(configuration.executableName),
-    ).also { then(false) }
-
-    // Ensure the working directory is set, which is the module's
-    // content root. Todo: Allow manual selection of CWD in the
-    // fun config.
-    val workingDir = SppRunSupport.resolveWorkingDirectory(configuration) ?: return notifyFailure(
-      project,
-      "Select a module for '${configuration.name}' before building it.",
-    ).also { then(false) }
-
-    // Starting a process is not allowed on the UI thread, which
-    // the Build action runs on, so the rest happens on a pooled
-    // thread. The build progress is safe to report from there.
+    // The Build action runs on the UI thread, and everything from
+    // here touches the disk or starts a process, so the rest
+    // happens on a pooled thread. Notifications and the build
+    // progress are safe to report from there.
     ApplicationManager.getApplication().executeOnPooledThread {
+      // Ensure the s++ executable has been provided in the settings.
+      val sppPath = resolveSppExecutable(configuration.executableName) ?: return@executeOnPooledThread notifyFailure(
+        project,
+        sppExecutableMissingMessage(configuration.executableName),
+      ).also { then(false) }
+
+      // Ensure the working directory is set, which is the module's
+      // content root. Todo: Allow manual selection of CWD in the
+      // fun config.
+      val workingDir = SppRunSupport.resolveWorkingDirectory(configuration)
+        ?: return@executeOnPooledThread notifyFailure(
+          project,
+          "Select a module for '${configuration.name}' before building it.",
+        ).also { then(false) }
+
       start(project, configuration, sppPath, workingDir, mode, forDebugger, then)
     }
   }
 
   // Start "spp build" and report it to the build tool window.
+  @RequiresBackgroundThread
   private fun start(
     project: Project, configuration: SppRunProfile, sppPath: String, workingDir: String, mode: SppBuildMode,
     forDebugger: Boolean, then: (Boolean) -> Unit,
   ) {
+    ThreadingAssertions.assertBackgroundThread()
     // Create the command line and start the process. If it fails
     // to start, report it as a notification.
     val commandLine = sppCommandLine(sppPath, SppCommand.BUILD, workingDir, null, mode)

@@ -105,6 +105,7 @@
     keyword_false = "false"
     keyword_res = "res"
     keyword_caps = "caps"
+    keyword_dyn = "dyn"
   ]
 }
 
@@ -413,7 +414,7 @@ type_expression ::= type_never | type_parenthesised_expression | type_array_shor
 type_binary_expression_precedence_level_0 ::= type_postfix_expression  (type_binary_expression_op_precedence_level_0 type_binary_expression_precedence_level_0)*
 type_binary_expression_op_precedence_level_0 ::= keyword_or
 
-type_unary_expression ::= type_unary_expression_operator_borrow? type_unary_expression_op* type_identifier
+type_unary_expression ::= type_unary_expression_operator_borrow? keyword_dyn? type_unary_expression_op* type_identifier
 type_unary_expression_op ::= type_unary_expression_operator_namespace
 type_unary_expression_operator_borrow ::= convention
 type_unary_expression_operator_namespace ::= identifier token_double_colon
