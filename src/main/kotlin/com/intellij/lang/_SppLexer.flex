@@ -60,6 +60,7 @@ LEXEME_DOUBLE_QUOTE_STR=b?\"[^\"\r\n]*\"
   "|"                             { return TOKEN_BIT_IOR; }
   "^"                             { return TOKEN_BIT_XOR; }
   "&"                             { return TOKEN_BIT_AND; }
+  "~"                             { return TOKEN_BIT_NOT; }
   "."                             { return TOKEN_DOT; }
   "?"                             { return TOKEN_QUESTION_MARK; }
   "!"                             { return TOKEN_EXCLAMATION_MARK; }
