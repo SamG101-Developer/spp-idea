@@ -16,7 +16,10 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.startup.StartupManager
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.observable.util.bindBooleanStorage
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.ui.dsl.builder.Panel
+import com.intellij.ui.dsl.builder.bindSelected
 import java.nio.file.Path
 import javax.swing.Icon
 
@@ -39,6 +42,18 @@ class SppNewProjectWizard : GeneratorNewProjectWizard {
       .nextStep(::Step)
 
   private class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent) {
+    // "Add .gitignore", on by default; the choice is remembered
+    // for the next project.
+    private val addGitignoreProperty = propertyGraph.property(true).bindBooleanStorage(ADD_GITIGNORE_KEY)
+
+    override fun setupUI(builder: Panel) {
+      builder.row {
+        checkBox("Add .gitignore")
+          .bindSelected(addGitignoreProperty)
+          .comment("From the \"${SppProjectScaffolder.GITIGNORE_TEMPLATE_NAME}\" file template")
+      }
+    }
+
     override fun setupProject(project: Project) {
       val data = baseData ?: return
       val path = Path.of(data.path, data.name)
@@ -56,8 +71,9 @@ class SppNewProjectWizard : GeneratorNewProjectWizard {
       // New Project: it is not open yet, so leave the path for
       // ScaffoldActivity to pick up once it is, so "spp init" has
       // somewhere to report to.
-      if (StartupManager.getInstance(project).postStartupActivityPassed()) scaffold(project, path)
-      else project.putUserData(PENDING_SCAFFOLD, path)
+      val pending = PendingScaffold(path, addGitignoreProperty.get())
+      if (StartupManager.getInstance(project).postStartupActivityPassed()) scaffold(project, pending)
+      else project.putUserData(PENDING_SCAFFOLD, pending)
     }
   }
 
@@ -65,18 +81,21 @@ class SppNewProjectWizard : GeneratorNewProjectWizard {
   // project has opened.
   class ScaffoldActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
-      val path = project.getUserData(PENDING_SCAFFOLD) ?: return
+      val pending = project.getUserData(PENDING_SCAFFOLD) ?: return
       project.putUserData(PENDING_SCAFFOLD, null)
-      scaffold(project, path)
+      scaffold(project, pending)
     }
   }
 
-  private companion object {
-    val PENDING_SCAFFOLD = Key.create<Path>("spp.pendingScaffold")
+  private data class PendingScaffold(val path: Path, val addGitignore: Boolean)
 
-    fun scaffold(project: Project, path: Path) {
-      val contentRoot = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path) ?: return
-      SppProjectScaffolder.scaffold(project, contentRoot)
+  private companion object {
+    const val ADD_GITIGNORE_KEY = "spp.newProject.addGitignore"
+    val PENDING_SCAFFOLD = Key.create<PendingScaffold>("spp.pendingScaffold")
+
+    fun scaffold(project: Project, pending: PendingScaffold) {
+      val contentRoot = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(pending.path) ?: return
+      SppProjectScaffolder.scaffold(project, contentRoot, pending.addGitignore)
     }
   }
 }

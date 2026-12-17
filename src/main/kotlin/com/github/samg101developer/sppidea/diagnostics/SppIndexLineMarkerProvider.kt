@@ -112,7 +112,7 @@ class SppIndexLineMarkerProvider : LineMarkerProvider {
 
 // A filled dot, drawn rather than shipped: it is one shape in
 // several colours, read from the scheme as it is drawn.
-private class CircleIcon(private val colour: ColorKey, private val size: Int = 8) : Icon {
+internal class CircleIcon(private val colour: ColorKey, private val size: Int = 8) : Icon {
   override fun paintIcon(c: Component?, g: Graphics, x: Int, y: Int) {
     val g2 = g.create() as Graphics2D
     try {

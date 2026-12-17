@@ -5,6 +5,7 @@
 
   <depends>com.intellij.modules.platform</depends>
   <depends optional="true" config-file="spp-clion.xml">com.intellij.clion</depends>
+  <depends optional="true" config-file="spp-ignore.xml">mobi.hsz.idea.gitignore</depends>
   <resource-bundle>messages.MyBundle</resource-bundle>
 
   <extensionPoints>
@@ -106,6 +107,8 @@
         implementation="com.github.samg101developer.sppidea.module.SppReadOnlyFiles"/>
     <internalFileTemplate
         name="S++ File"/>
+    <internalFileTemplate
+        name="S++ Gitignore"/>
   </extensions>
 
   <projectListeners>
@@ -121,6 +124,11 @@
   </projectListeners>
 
   <actions>
+    <action
+        id="Spp.RestartAnalysis" class="com.github.samg101developer.sppidea.diagnostics.SppRestartAnalysisAction"
+        text="Restart S++ Analysis"
+        description="Throw away what S++ analysis knows, stop any run under way, and analyse the open files again"
+        icon="AllIcons.Actions.Restart"/>
     <action
         id="Spp.Build" class="com.github.samg101developer.sppidea.run.SppBuildAction" text="Build"
         description="Run 'spp build' for the selected S++ configuration" icon="AllIcons.Actions.Compile">

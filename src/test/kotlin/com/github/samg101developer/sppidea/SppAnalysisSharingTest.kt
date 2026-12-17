@@ -59,6 +59,33 @@ class SppAnalysisSharingTest : BasePlatformTestCase() {
         assertEquals(listOf("run", "done"), runs.readLines())
     }
 
+    fun testRestartKillsTheRunAndForgetsTheAnswer() {
+        val root = Files.createTempDirectory("spp-restart")
+        root.resolve("spp.toml").writeText("[project]\nname = \"a\"\n")
+        val runs = root.resolve("runs.log")
+        val compiler = fakeCompiler(root, runs)
+        val service = SppCompilerDiagnostics.getInstance(project)
+
+        val ask = ApplicationManager.getApplication().executeOnPooledThread<Any> { service.analyse(root, compiler.toString()) }
+        while (!Files.exists(runs)) Thread.sleep(20)
+        assertTrue(service.overview().analysing)
+
+        // The restart cancels the compile under way, which is
+        // killed before it finishes, and the ask is let go.
+        val restart = service.restart()
+        ask.get(30, TimeUnit.SECONDS)
+        kotlinx.coroutines.runBlocking { restart.join() }
+        Thread.sleep(1500)
+        assertEquals("the compile should be killed", listOf("run"), runs.readLines())
+        assertFalse(service.overview().analysing)
+
+        // Nothing is remembered, so asking again straight away
+        // (inside the minimum gap between runs) compiles again.
+        ApplicationManager.getApplication().executeOnPooledThread<Any> { service.analyse(root, compiler.toString()) }
+            .get(30, TimeUnit.SECONDS)
+        assertEquals(listOf("run", "run", "done"), runs.readLines())
+    }
+
     // A stand-in for "spp" that records each time it is run, and
     // takes long enough that the asks overlap.
     private fun fakeCompiler(root: Path, runs: Path): Path {

@@ -1,0 +1,7 @@
+<!-- Loaded only when the ".ignore" plugin is installed. -->
+<idea-plugin>
+  <extensions defaultExtensionNs="com.intellij">
+    <postStartupActivity
+        implementation="com.github.samg101developer.sppidea.ignore.SppIgnoreTemplateActivity"/>
+  </extensions>
+</idea-plugin>
