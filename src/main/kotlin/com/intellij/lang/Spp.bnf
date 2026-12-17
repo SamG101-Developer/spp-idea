@@ -44,6 +44,7 @@
     token_bit_ior = "|"
     token_bit_xor = "^"
     token_bit_and = "&"
+    token_bit_not = "~"
     token_dot = "."
     token_question_mark = "?"
     token_exclamation_mark = "!"
@@ -208,8 +209,9 @@ binary_expression_op_precedence_level_9 ::= token_add | token_sub
 binary_expression_op_precedence_level_10 ::= token_mul | token_div | token_rem | token_pow
 
 unary_expression ::= unary_expression_op* postfix_expression
-unary_expression_op ::= unary_expression_op_async
+unary_expression_op ::= unary_expression_op_async | unary_expression_op_bit_not
 unary_expression_op_async ::= keyword_async
+unary_expression_op_bit_not ::= token_bit_not
 
 postfix_expression ::= primary_expression postfix_expression_op*
 postfix_expression_op ::=
@@ -330,7 +332,7 @@ closure_expression_parameter_and_capture_group ::= token_bit_ior closure_express
 closure_expression_capture_group ::= keyword_caps closure_expression_capture (token_comma closure_expression_capture)*
 closure_expression_capture ::= convention? (identifier | self_identifier)
 closure_expression_parameter_group ::= (closure_expression_parameter (token_comma closure_expression_parameter)*)?
-closure_expression_parameter ::= function_parameter_variadic | function_parameter_required
+closure_expression_parameter ::= function_parameter_required
 
 object_initializer ::= type_expression_simple object_initializer_argument_group
 object_initializer_argument_group ::= token_left_parenthesis (object_initializer_argument (token_comma object_initializer_argument)*)? token_right_parenthesis
