@@ -1,6 +1,8 @@
 package com.github.samg101developer.sppidea
 
+import com.github.samg101developer.sppidea.diagnostics.SppAnalysisOverview
 import com.github.samg101developer.sppidea.diagnostics.SppIndexLineMarkerProvider.IndexState
+import com.github.samg101developer.sppidea.diagnostics.SppOverallState
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.fixtures.TempDirTestFixture
 import com.intellij.testFramework.fixtures.impl.TempDirTestFixtureImpl
@@ -45,5 +47,16 @@ class SppIndexLineMarkerTest : BasePlatformTestCase() {
         assertEquals(IndexState.PENDING, IndexState.of(analysing = false, analysed = false, failed = false))
         assertEquals(IndexState.INDEXED, IndexState.of(analysing = false, analysed = true, failed = false))
         assertEquals(IndexState.INCOMPLETE, IndexState.of(analysing = false, analysed = true, failed = true))
+    }
+
+    fun testWhatTheStatusBarShows() {
+        fun state(analysing: Boolean = false, files: Int = 0, errors: Int = 0, failure: String? = null) =
+            SppOverallState.of(SppAnalysisOverview(analysing, files, errors, if (errors > 0) 1 else 0, failure, 0, 0))
+
+        assertEquals(SppOverallState.PENDING, state())
+        assertEquals(SppOverallState.ANALYSING, state(analysing = true, files = 3, errors = 2, failure = "x"))
+        assertEquals(SppOverallState.FAILED, state(files = 3, failure = "x"))
+        assertEquals(SppOverallState.ERRORS, state(files = 3, errors = 2))
+        assertEquals(SppOverallState.INDEXED, state(files = 3))
     }
 }

@@ -125,6 +125,11 @@
 
   <actions>
     <action
+        id="Spp.RestartAnalysis" class="com.github.samg101developer.sppidea.diagnostics.SppRestartAnalysisAction"
+        text="Restart S++ Analysis"
+        description="Throw away what S++ analysis knows, stop any run under way, and analyse the open files again"
+        icon="AllIcons.Actions.Restart"/>
+    <action
         id="Spp.Build" class="com.github.samg101developer.sppidea.run.SppBuildAction" text="Build"
         description="Run 'spp build' for the selected S++ configuration" icon="AllIcons.Actions.Compile">
       <add-to-group group-id="RunToolbarMainActionGroup" anchor="after" relative-to-action="RedesignedRunConfigurationSelector"/>

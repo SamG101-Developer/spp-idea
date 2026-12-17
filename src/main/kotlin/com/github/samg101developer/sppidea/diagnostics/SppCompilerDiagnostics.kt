@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -35,6 +36,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.thisLogger
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.ModificationTracker
 import com.intellij.psi.util.PsiModificationTracker
@@ -58,6 +60,17 @@ data class SppAnalysis(
   val comptimeValues: Map<String, List<SppComptimeValue>>,
   val inactive: Map<String, List<SppInactiveRegion>>,
   val overridables: Map<String, List<SppOverridableList>> = emptyMap(),
+)
+
+// The state of the whole project's analysis, for the status bar.
+data class SppAnalysisOverview(
+  val analysing: Boolean,
+  val filesAnalysed: Int,
+  val errors: Int,
+  val filesWithErrors: Int,
+  val failure: String?,
+  val finishedAt: Long,
+  val durationMs: Long,
 )
 
 // The service that runs the s++ compiler for its diagnostics,
@@ -153,6 +166,23 @@ class SppCompilerDiagnostics(private val project: Project, private val cs: Corou
 
   override fun getModificationCount(): Long = generation
 
+  // Moved on by a restart, so a run that was already past the
+  // point of being cancelled (reading the compiler's output)
+  // throws its answer away rather than landing it on top of the
+  // cleared caches.
+  @Volatile
+  private var epoch = 0L
+
+  // When the last run that got an answer finished, and how long
+  // it took, for the status bar to say how fresh things are.
+  @Volatile
+  var lastFinishedAt: Long = 0
+    private set
+
+  @Volatile
+  var lastDurationMs: Long = 0
+    private set
+
   // Every diagnostic the project has, by the file it points
   // at. Returns the previous answer when nothing has changed
   // or when one run has only just finished. Blocks until the
@@ -208,6 +238,8 @@ class SppCompilerDiagnostics(private val project: Project, private val cs: Corou
     val unchanged = stamp == cachedStamp && key == cachedKey
     val tooSoon = System.currentTimeMillis() - lastRunAt < MIN_INTERVAL_MS
     if (unchanged || (tooSoon && key == cachedKey)) return cached
+    val startedIn = epoch
+    val startedAt = System.currentTimeMillis()
 
     // The gutter says which files are known and which are being
     // worked out, so it is asked to redraw as the run starts as
@@ -215,11 +247,16 @@ class SppCompilerDiagnostics(private val project: Project, private val cs: Corou
     // once the answer is in.
     analysing = true
     refreshEditor()
-    cached = try {
+    val result = try {
       run(root.toString(), executable, indexFile)
     } finally {
       analysing = false
     }
+    if (epoch != startedIn) {
+      refreshEditor()
+      return cached
+    }
+    cached = result
 
     // A file that was indexed is recorded even when it held no
     // names worth recording, so that "analysed, nothing there"
@@ -245,6 +282,8 @@ class SppCompilerDiagnostics(private val project: Project, private val cs: Corou
     cachedStamp = stamp
     cachedKey = key
     lastRunAt = System.currentTimeMillis()
+    lastFinishedAt = lastRunAt
+    lastDurationMs = lastRunAt - startedAt
 
     // What the editor shows about a file - the errors on it,
     // and the gutter saying which of its functions are indexed
@@ -287,6 +326,70 @@ class SppCompilerDiagnostics(private val project: Project, private val cs: Corou
       if (wait > 0) delay(wait)
       await(request(root, executable, target))
     }
+  }
+
+  // Throw away everything known and work it out again: for when
+  // analysis looks stuck, or has stopped noticing changes (an edit
+  // made outside the IDE does not move the PSI stamp the cache is
+  // keyed on). Any run under way is cancelled, which kills its
+  // compiler, then the caches are emptied and the files open in
+  // the editor are analysed afresh.
+  fun restart(): Job {
+    epoch++
+    val open = FileEditorManager.getInstance(project).openFiles.filter { it.extension == "spp" }
+    val running = inFlight.values.toList()
+    running.forEach { it.cancel() }
+
+    return cs.launch(Dispatchers.IO) {
+      running.forEach { it.join() }
+      inFlight.entries.removeIf { it.value.isCancelled }
+      runMutex.withLock {
+        cached = EMPTY
+        cachedStamp = -1
+        cachedKey = null
+        lastRunAt = 0
+        lastFinishedAt = 0
+        lastDurationMs = 0
+        symbolsByFile = emptyMap()
+        membersByOwner = emptyMap()
+        signaturesByFile = emptyMap()
+        scopesByFile = emptyMap()
+        valuesByFile = emptyMap()
+        inactiveByFile = emptyMap()
+        overridablesByFile = emptyMap()
+        lastFailure = null
+        problemFiles.update(emptyMap())
+        generation++
+      }
+      refreshEditor()
+
+      // What to run again: one project-wide run per project the
+      // open files belong to, and one per open dependency file,
+      // as warmUp would. With nothing open, the project itself.
+      val paths = open.mapNotNull { runCatching { it.toNioPath().absolute() }.getOrNull() }
+        .ifEmpty { listOfNotNull(project.basePath?.let { Path.of(it, "spp.toml") }) }
+      val executable = SppRunSupport.executableFor(project) ?: return@launch
+      val targets = paths.mapNotNull { path ->
+        val root = projectRootFor(path) ?: return@mapNotNull null
+        root to (if (isProjectFile(root, path)) null else path)
+      }.distinct()
+      targets.forEach { (root, target) -> await(request(root, executable, target)) }
+    }
+  }
+
+  // What the status bar shows: the whole project's analysis in
+  // one look.
+  fun overview(): SppAnalysisOverview {
+    val diagnostics = cached.diagnostics.values.flatten().toSet()
+    return SppAnalysisOverview(
+      analysing = analysing,
+      filesAnalysed = symbolsByFile.size,
+      errors = diagnostics.size,
+      filesWithErrors = diagnostics.mapNotNull { it.primaryLabel?.file }.toSet().size,
+      failure = lastFailure,
+      finishedAt = lastFinishedAt,
+      durationMs = lastDurationMs,
+    )
   }
 
   // What each "sup ext" block in [file] could still override,

@@ -21,6 +21,15 @@ version = providers.gradleProperty("pluginVersion").get()
 // Set the JVM language level used to build the project.
 kotlin {
     jvmToolchain(21)
+
+    // The plugin runs against the Kotlin stdlib bundled with the
+    // IDE (2.2.20 in 2025.3), not the one it is compiled with, so
+    // generated code must not call newer stdlib classes. Kotlin
+    // 2.5 otherwise emits calls to TailCallAsyncStackTraceEntryKt
+    // in suspend functions, which fail with NoClassDefFoundError.
+    compilerOptions {
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2)
+    }
 }
 
 // Set the source sets used to build the project. The lexer

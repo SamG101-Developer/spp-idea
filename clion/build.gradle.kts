@@ -10,6 +10,11 @@ plugins {
 
 kotlin {
     jvmToolchain(21)
+
+    // Match the IDE's bundled Kotlin stdlib; see the root build.
+    compilerOptions {
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2)
+    }
 }
 
 repositories {
