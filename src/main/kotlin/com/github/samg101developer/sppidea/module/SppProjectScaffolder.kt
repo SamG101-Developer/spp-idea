@@ -11,6 +11,7 @@ import com.intellij.execution.RunManager
 import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
+import com.intellij.ide.fileTemplates.FileTemplateManager
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ReadAction
@@ -34,12 +35,14 @@ import java.nio.file.Path
 // Project wizard in IntelliJ IDEA and the project generator
 // used by CLion and the other smaller IDEs.
 object SppProjectScaffolder {
+  const val GITIGNORE_TEMPLATE_NAME = "S++ Gitignore"
 
   // Run "spp init" in the background, as it can take a moment,
   // then pick up the files it made. The project must already
   // be open, so that the progress and any notifications have
-  // somewhere to show.
-  fun scaffold(project: Project, contentRoot: VirtualFile) {
+  // somewhere to show. With addGitignore, the "S++ Gitignore"
+  // template is written to (or merged into) ".gitignore".
+  fun scaffold(project: Project, contentRoot: VirtualFile, addGitignore: Boolean = true) {
     object : Task.Backgroundable(project, "Initializing S++ project (spp init)", false) {
       private var module: Module? = null
 
@@ -48,6 +51,7 @@ object SppProjectScaffolder {
       // change is left for onSuccess.
       override fun run(indicator: ProgressIndicator) {
         runSppInit(project, contentRoot.path)
+        if (addGitignore) writeGitignore(project, Path.of(contentRoot.path))
         VfsUtil.markDirtyAndRefresh(false, true, true, contentRoot)
         module = ReadAction.nonBlocking<Module?> {
           ModuleUtilCore.findModuleForFile(contentRoot, project)
@@ -121,6 +125,32 @@ object SppProjectScaffolder {
       notify(project, "Failed to run 'spp init'", e.message ?: e.toString(), NotificationType.ERROR)
     } finally {
       runCatching { NioFiles.deleteRecursively(scratch) }
+    }
+  }
+
+  // Write the "S++ Gitignore" template (editable in Settings |
+  // Editor | File and Code Templates) to ".gitignore" in the
+  // content root. If one already exists (say "spp init" made
+  // it), only the lines it does not already have are appended.
+  @RequiresBackgroundThread
+  private fun writeGitignore(project: Project, root: Path) {
+    ThreadingAssertions.assertBackgroundThread()
+    try {
+      val template = FileTemplateManager.getInstance(project).getInternalTemplate(GITIGNORE_TEMPLATE_NAME).text
+      val wanted = template.lines().map { it.trimEnd() }.filter { it.isNotEmpty() }
+      val file = root.resolve(".gitignore")
+      if (Files.notExists(file)) {
+        Files.writeString(file, wanted.joinToString("\n", postfix = "\n"))
+        return
+      }
+      val existing = Files.readString(file)
+      val have = existing.lines().map { it.trim() }.toSet()
+      val missing = wanted.filter { it.trim() !in have }
+      if (missing.isEmpty()) return
+      val prefix = if (existing.isEmpty() || existing.endsWith("\n")) "" else "\n"
+      Files.writeString(file, existing + prefix + missing.joinToString("\n", postfix = "\n"))
+    } catch (e: Exception) {
+      notify(project, "Failed to write .gitignore", e.message ?: e.toString(), NotificationType.WARNING)
     }
   }
 
