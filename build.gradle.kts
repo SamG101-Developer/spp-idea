@@ -135,10 +135,8 @@ intellijPlatform {
     pluginVerification {
         ides {
             recommended()
-
-            // The CLion-only classes (the "clion" module) are only
-            // loaded, and so only checked, in CLion.
             create(IntelliJPlatformType.CLion, providers.gradleProperty("platformVersion"))
+            create(IntelliJPlatformType.PyCharm, providers.gradleProperty("platformVersion"))
         }
     }
 }
