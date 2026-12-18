@@ -74,6 +74,7 @@ interface SppTokenSets {
       SppTypes.TOKEN_BIT_XOR,
       SppTypes.TOKEN_BIT_SHL,
       SppTypes.TOKEN_BIT_SHR,
+      SppTypes.TOKEN_BIT_NOT,
       SppTypes.TOKEN_ASSIGN,
       SppTypes.TOKEN_ADD_ASSIGN,
       SppTypes.TOKEN_SUB_ASSIGN,
